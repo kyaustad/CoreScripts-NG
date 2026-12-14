@@ -644,6 +644,71 @@ logicHandler.ActivateObjectForPlayer = function(pid, objectCellDescription, obje
     tes3mp.SendObjectActivate()
 end
 
+-- A file in the cell folder that says the world startup scripts ran for the cells stored there: emptying the folder
+-- (resetting the cells) removes it, so they run again
+local startupScriptsMarker = ".startup-scripts-ran"
+
+local function getCellFolder()
+    return config.dataPath .. "/cell"
+end
+
+-- Whether the world startup scripts still need to run: on a new world, or once the cells were reset
+logicHandler.NeedsWorldStartupScripts = function()
+    if WorldInstance:HasRunStartupScripts() == false then
+        return true
+    end
+    if config.databaseType ~= nil and config.databaseType ~= "json" then
+        return false
+    end
+    return tes3mp.DoesFilePathExist(getCellFolder() .. "/" .. startupScriptsMarker) == false
+end
+
+logicHandler.RunWorldStartupScripts = function(pid)
+    for _, scriptName in pairs(config.worldStartupScripts) do
+        tes3mp.SendMessage(pid, "Running " .. color.Yellow .. scriptName .. color.White .. " script.\n")
+        logicHandler.RunConsoleCommandOnPlayer(pid, "startscript " .. scriptName, false)
+    end
+
+    WorldInstance.coreVariables.hasRunStartupScripts = true
+    WorldInstance:QuicksaveToDrive()
+
+    if config.databaseType == nil or config.databaseType == "json" then
+        local file = io.open(getCellFolder() .. "/" .. startupScriptsMarker, "w")
+        if file ~= nil then
+            file:write("The world startup scripts ran for these cells on " .. os.date("%Y-%m-%d %H:%M:%S") .. ".\n" ..
+                "Delete this file, or reset the cells, to run them again.\n")
+            file:close()
+        end
+    end
+
+    tes3mp.LogMessage(enumerations.log.INFO, "Ran the world startup scripts on " .. logicHandler.GetChatName(pid))
+end
+
+-- Called when a player has logged in: runs the world startup scripts on them a few seconds later if needed
+logicHandler.ScheduleWorldStartupScripts = function(pid)
+    if config.autoRunStartupScripts ~= true or logicHandler.NeedsWorldStartupScripts() == false then
+        return false
+    end
+    local timerId = tes3mp.CreateTimerEx("OnWorldStartupScriptsTimeExpiration",
+        time.seconds(config.autoRunStartupScriptsDelay or 5), "i", pid)
+    tes3mp.StartTimer(timerId)
+    return true
+end
+
+function OnWorldStartupScriptsTimeExpiration(pid)
+    -- The player may have left, or someone else's login may have run them already
+    if Players[pid] == nil or not Players[pid]:IsLoggedIn() or logicHandler.NeedsWorldStartupScripts() == false then
+        return
+    end
+    -- A new character is still loading into their first cell: try again shortly
+    local location = Players[pid].data.location
+    if location == nil or location.cell == nil or location.cell == "" then
+        tes3mp.StartTimer(tes3mp.CreateTimerEx("OnWorldStartupScriptsTimeExpiration", time.seconds(3), "i", pid))
+        return
+    end
+    logicHandler.RunWorldStartupScripts(pid)
+end
+
 logicHandler.RunConsoleCommandOnPlayer = function(pid, consoleCommand, forEveryone)
 
     tes3mp.ClearObjectList()

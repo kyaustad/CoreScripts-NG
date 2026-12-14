@@ -64,6 +64,13 @@ config.startupScriptsInstructions = color.Red .. "Warning: " .. color.White .. "
 -- Note: These affect the world and must not be run for every player who joins.
 config.worldStartupScripts = {"Startup", "BMStartUpScript"}
 
+-- Whether the world startup scripts run by themselves, on the first player who joins a new world or a world whose
+-- cells were all reset (when the cell folder was emptied), so nobody needs to remember /runstartup
+config.autoRunStartupScripts = true
+
+-- Seconds after logging in that the startup scripts run automatically, so the player's game has finished loading
+config.autoRunStartupScriptsDelay = 5
+
 -- Which ingame startup scripts should be run on every player who joins
 -- Note: These pertain to game mechanics that wouldn't work otherwise, such as vampirism checks
 config.playerStartupScripts = {"VampireCheck", "WereCheckScript"}

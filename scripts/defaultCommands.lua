@@ -423,15 +423,10 @@ defaultCommands.runStartup = function(pid, cmd)
         return
     end
 
-    for _, scriptName in pairs(config.worldStartupScripts) do
-        tes3mp.SendMessage(pid, "Running " .. color.Yellow .. scriptName .. color.White .. " script.\n")
-        logicHandler.RunConsoleCommandOnPlayer(pid, "startscript " .. scriptName, false)
-    end
+    logicHandler.RunWorldStartupScripts(pid)
 
     tes3mp.SendMessage(pid, color.Red .. "Warning: " .. color.White .. "Make sure to run this command again later if you " ..
         "reset the cells on this server.\n")
-
-    WorldInstance.coreVariables.hasRunStartupScripts = true
 end
 
 customCommandHooks.registerCommand("runstartup", defaultCommands.runStartup)

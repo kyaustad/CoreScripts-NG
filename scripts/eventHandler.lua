@@ -793,7 +793,7 @@ eventHandler.OnGUIAction = function(pid, idGui, data)
                         Players[pid]:FinishLogin()
                         Players[pid]:Message("You have successfully logged in.\n" .. config.chatWindowInstructions)
 
-                        if WorldInstance:HasRunStartupScripts() == false then
+                        if logicHandler.ScheduleWorldStartupScripts(pid) == false and WorldInstance:HasRunStartupScripts() == false then
                             Players[pid]:Message(config.startupScriptsInstructions)
                         end
                     end
@@ -813,7 +813,7 @@ eventHandler.OnGUIAction = function(pid, idGui, data)
                     Players[pid]:Register(data)
                     Players[pid]:Message("You have successfully registered.\n" .. config.chatWindowInstructions)
 
-                    if WorldInstance:HasRunStartupScripts() == false then
+                    if logicHandler.ScheduleWorldStartupScripts(pid) == false and WorldInstance:HasRunStartupScripts() == false then
                         Players[pid]:Message(config.startupScriptsInstructions)
                     end
                 end
