@@ -386,6 +386,10 @@ function BasePlayer:EndCharGen()
 		self:LoadKills(self.pid, false)
 	end	
 
+    -- The world's quests may be further along than a new game's
+    WorldInstance:LoadClientScriptVariables(self.pid)
+    WorldInstance:LoadDestinationOverrides(self.pid)
+
     if spawnUsed ~= nil and spawnUsed.cellDescription ~= nil then
         tes3mp.SetCell(self.pid, spawnUsed.cellDescription)
         tes3mp.SendCell(self.pid)

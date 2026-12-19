@@ -400,6 +400,33 @@ function BaseCell:SaveObjectsDeleted(objects)
     end
 end
 
+-- Find the object that another player's copy of the same mwscript already created in the same place
+--
+-- A script that creates the same object again for the same player in one session does so on purpose, so that
+-- isn't a duplicate. Neither is a replacement for a creature that has died
+function BaseCell:FindScriptCreatedObject(object)
+
+    local creation = object.scriptCreation
+
+    if creation == nil then return nil end
+
+    for uniqueIndex, objectData in pairs(self.data.objectData) do
+
+        local other = objectData.scriptCreation
+
+        if other ~= nil and other.script == creation.script and other.session ~= creation.session and
+            objectData.deathState == nil and objectData.location ~= nil and
+            string.lower(objectData.refId) == string.lower(object.refId) and
+            math.abs(other.posX - creation.posX) <= 2 and math.abs(other.posY - creation.posY) <= 2 and
+            -- The height can differ a little, because placed objects are set on the ground
+            math.abs(other.posZ - creation.posZ) <= 16 then
+            return uniqueIndex
+        end
+    end
+
+    return nil
+end
+
 function BaseCell:SaveObjectsPlaced(objects)
 
     for uniqueIndex, object in pairs(objects) do
@@ -444,6 +471,7 @@ function BaseCell:SaveObjectsPlaced(objects)
             end
 
             self.data.objectData[uniqueIndex].location = location
+            self.data.objectData[uniqueIndex].scriptCreation = object.scriptCreation
 
             tes3mp.LogAppend(enumerations.log.INFO, "- " .. uniqueIndex .. ", refId: " .. refId ..
                 ", count: " .. count .. ", charge: " .. charge .. ", enchantmentCharge: " .. enchantmentCharge ..
@@ -480,6 +508,7 @@ function BaseCell:SaveObjectsSpawned(objects)
             tes3mp.LogAppend(enumerations.log.INFO, "- " .. uniqueIndex .. ", refId: " .. refId)
 
             self.data.objectData[uniqueIndex].location = location
+            self.data.objectData[uniqueIndex].scriptCreation = object.scriptCreation
 
             if object.summon ~= nil then
                 local summonDuration = object.summon.duration

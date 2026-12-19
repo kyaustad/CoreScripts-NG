@@ -151,6 +151,11 @@ config.synchronizedClientScriptIds = {
     "helsethScript", "KarrodMovement"
 }
 
+-- Whether clients should also synchronize the variables of scripts that aren't listed above or in
+-- clientVariableScopes.lua, such as those from mods, when the scripts show that they are about the world and not
+-- about one player, and run global scripts about the world on one client only
+config.detectClientScriptVariables = true
+
 -- Whether the instanced spawn should be used instead of the noninstanced one
 config.useInstancedSpawn = true
 

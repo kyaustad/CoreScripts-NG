@@ -20,6 +20,10 @@
 -- * "worldwide" is where you place variables that are always shared across all players
 --   because they affect the physical world in a way that should be visible to everyone,
 --   i.e. they affect structures, mechanism states, water levels, and so on
+--
+-- Variables that aren't listed here, such as those added by mods, don't need to be: the client looks at the
+-- scripts and dialogue that use them to tell whether they belong to a player or to everyone. List them here when
+-- it gets one wrong
 local clientVariableScopes = {
     globals = {}
 }
@@ -670,6 +674,49 @@ if tableHelper.containsCaseInsensitiveString(clientDataFiles, "Sky_Main.esm") th
     }
 
     tableHelper.merge(clientVariableScopes, addedVariableScopes, true)
+end
+
+-- The category of every listed global variable, by its lowercase id
+local globalCategories
+
+-- Get the category a global variable is listed in, or nil if it isn't in any of them
+clientVariableScopes.GetGlobalCategory = function(globalId)
+
+    if globalCategories == nil then
+        globalCategories = {}
+
+        for _, category in ipairs({"worldwide", "factionExpulsion", "factionRanks", "quest", "kills", "personal",
+            "ignored"}) do
+            for _, listedId in pairs(clientVariableScopes.globals[category] or {}) do
+                globalCategories[string.lower(listedId)] = category
+            end
+        end
+    end
+
+    return globalCategories[string.lower(globalId)]
+end
+
+-- Whether a global variable has the same value for everyone
+--
+-- Variables that aren't in any category, such as those from mods, go by what the client found out about them from
+-- the scripts that use them, and are treated like the ones from quests
+clientVariableScopes.IsGlobalShared = function(globalId, isSharedByScripts)
+
+    local category = clientVariableScopes.GetGlobalCategory(globalId)
+
+    if category == nil then
+        return isSharedByScripts == true and config.shareJournal == true
+    elseif category == "kills" or category == "worldwide" then
+        return true
+    elseif category == "quest" then
+        return config.shareJournal == true
+    elseif category == "factionRanks" then
+        return config.shareFactionRanks == true
+    elseif category == "factionExpulsion" then
+        return config.shareFactionExpulsion == true
+    end
+
+    return false
 end
 
 return clientVariableScopes

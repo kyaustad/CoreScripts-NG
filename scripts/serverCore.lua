@@ -528,7 +528,7 @@ function OnActorEquipment(pid, cellDescription)
 end
 
 function OnActorAI(pid, cellDescription)
-    tes3mp.LogMessage(enumerations.log.INFO, "Called \"OnActorAI\" for " .. logicHandler.GetChatName(pid) ..
+    tes3mp.LogMessage(enumerations.log.VERBOSE, "Called \"OnActorAI\" for " .. logicHandler.GetChatName(pid) ..
         " and cell " .. cellDescription)
     eventHandler.OnActorAI(pid, cellDescription)
 end

@@ -584,7 +584,10 @@ packetReader.GetClientScriptGlobalPacketTable = function()
 
     for index = 0, variableCount - 1 do
         local id = tes3mp.GetClientGlobalId(index)
-        local variable = { variableType = tes3mp.GetClientGlobalVariableType(index) }
+        local variable = {
+            variableType = tes3mp.GetClientGlobalVariableType(index),
+            isShared = tes3mp.IsClientGlobalShared(index)
+        }
 
         if tableHelper.containsValue({enumerations.variableType.SHORT, enumerations.variableType.LONG},
             variable.variableType) then

@@ -45,6 +45,26 @@ eventHandler.InitializeDefaultValidators = function()
     customEventHooks.registerValidator("OnObjectPlace", defaultCreationValidator)
     customEventHooks.registerValidator("OnObjectSpawn", defaultCreationValidator)
 
+    -- Every client runs the mwscripts of the cells it has loaded, so one that creates an object once creates it
+    -- once for every player who comes along. Don't accept the copies
+    local duplicateCreationValidator = function(eventStatus, pid, cellDescription, objects)
+
+        for uniqueIndex, object in pairs(objects) do
+
+            local existingIndex = LoadedCells[cellDescription]:FindScriptCreatedObject(object)
+
+            if existingIndex ~= nil then
+                tes3mp.LogAppend(enumerations.log.INFO, "- Rejected attempt at creating " .. object.refId ..
+                    " through " .. object.scriptCreation.script .. " because another player's copy of that script" ..
+                    " already created " .. existingIndex .. " in the same place")
+                return customEventHooks.makeEventStatus(false, false)
+            end
+        end
+    end
+
+    customEventHooks.registerValidator("OnObjectPlace", duplicateCreationValidator)
+    customEventHooks.registerValidator("OnObjectSpawn", duplicateCreationValidator)
+
     -- Don't validate scales larger than the maximum set in the config
     customEventHooks.registerValidator("OnObjectScale", function(eventStatus, pid, cellDescription, objects)
 
@@ -146,11 +166,15 @@ eventHandler.InitializeDefaultValidators = function()
     customEventHooks.registerValidator("OnClientScriptGlobal", function(eventStatus, pid, variables)
 
         for id, variable in pairs(variables) do
-            if tableHelper.containsValue(clientVariableScopes.globals.ignored, id) then
+            if clientVariableScopes.GetGlobalCategory(id) == "ignored" then
                 tes3mp.LogAppend(enumerations.log.INFO, "- Ignoring attempt at setting global variable " .. id ..
                     " because it is listed as an ignored variable in clientVariableScopes")
-                return customEventHooks.makeEventStatus(false, false)
+                variables[id] = nil
             end
+        end
+
+        if tableHelper.isEmpty(variables) then
+            return customEventHooks.makeEventStatus(false, false)
         end
     end)
 
@@ -315,18 +339,23 @@ eventHandler.InitializeDefaultHandlers = function()
 
                 -- Track the number of ObjectState packets received from this player that have attempted
                 -- to disable this object
-                if player.stateSpam[uniqueIndex] == nil then
-                    player.stateSpam[uniqueIndex] = 0
+                local spam = player.stateSpam[uniqueIndex]
+
+                -- A script that disables an object now and then, such as a light going out every morning, isn't
+                -- spamming
+                if spam == nil or os.time() - spam.lastTime > 30 then
+                    player.stateSpam[uniqueIndex] = { count = 0, lastTime = os.time() }
                 else
-                    player.stateSpam[uniqueIndex] = player.stateSpam[uniqueIndex] + 1
-                    
+                    spam.count = spam.count + 1
+                    spam.lastTime = os.time()
+
                     -- Kick a player that continues the spam
-                    if player.stateSpam[uniqueIndex] >= 25 then
+                    if spam.count >= 25 then
                         player:Kick()
                         tes3mp.LogAppend(enumerations.log.INFO, "- Kicked player " .. logicHandler.GetChatName(pid) ..
                             " for continuing state spam")
                     -- If the player has sent 5 false object states for the same uniqueIndex, delete the object
-                    elseif player.stateSpam[uniqueIndex] >= 5 then
+                    elseif spam.count >= 5 then
                         logicHandler.DeleteObjectForPlayer(pid, cellDescription, uniqueIndex)
                         tes3mp.LogAppend(enumerations.log.INFO, "- Deleting state spam object")
                     end
@@ -1403,6 +1432,20 @@ eventHandler.OnGenericObjectEvent = function(pid, cellDescription, packetType)
                 logicHandler.LoadCell(cellDescription)
             end
 
+            -- Remember which mwscript created an object, to recognize the same creation by another player's copy
+            -- of the script. Lua scripts are left out, because the engine decides which client runs those
+            if clientScript ~= nil and clientScript ~= "" and string.lower(clientScript) ~= "lua" and
+                (packetType == "ObjectPlace" or packetType == "ObjectSpawn") then
+
+                for uniqueIndex, object in pairs(objects) do
+                    object.scriptCreation = {
+                        script = string.lower(clientScript),
+                        session = logicHandler.GetPlayerSessionId(pid),
+                        posX = object.location.posX, posY = object.location.posY, posZ = object.location.posZ
+                    }
+                end
+            end
+
             local eventStatus = customEventHooks.triggerValidators("On" .. packetType,
                 {pid, cellDescription, objects, targetPlayers})
 
@@ -1924,52 +1967,46 @@ eventHandler.OnClientScriptGlobal = function(pid)
         
         if eventStatus.validDefaultHandler then
 
-            local shouldSync = false
+            -- The variables of one packet can belong to the player or to everyone, so keep them apart
+            local sharedVariables = {}
+            local personalVariables = {}
 
-            -- Iterate through the global IDs in the ClientScriptGlobal packet and only sync and save them
-            -- when applicable
             for id, variable in pairs(variables) do
 
-                local isKillSync, isQuestSync, isFactionRanksSync, isFactionExpulsionSync, isWorldwideSync =
-                    false, false, false, false, false
-
-                isKillSync = tableHelper.containsCaseInsensitiveString(clientVariableScopes.globals.kills, id)
-
-                if not isKillSync then
-                    isQuestSync = config.shareJournal == true and
-                        tableHelper.containsCaseInsensitiveString(clientVariableScopes.globals.quest, id)
-                end
-
-                if not isQuestSync then
-                    isFactionRanksSync = config.shareFactionRanks == true and
-                        tableHelper.containsCaseInsensitiveString(clientVariableScopes.globals.factionRanks, id)
-                end
-
-                if not isFactionRanksSync then
-                    isFactionExpulsionSync = config.shareFactionExpulsion == true and
-                        tableHelper.containsCaseInsensitiveString(clientVariableScopes.globals.factionExpulsion, id)
-                end
-
-                if not isFactionExpulsionSync then
-                    isWorldwideSync = tableHelper.containsCaseInsensitiveString(clientVariableScopes.globals.worldwide, id)
-                end
-
-                if isKillSync or isQuestSync or isFactionRanksSync or isFactionExpulsionSync or isWorldwideSync then
-                    WorldInstance:SaveClientScriptGlobal(variables)
-                    shouldSync = true
+                if clientVariableScopes.IsGlobalShared(id, variable.isShared) then
+                    sharedVariables[id] = variable
                 else
-                    Players[pid]:SaveClientScriptGlobal(variables)
+                    personalVariables[id] = variable
                 end
+
+                -- Only needed to choose between the two
+                variable.isShared = nil
             end
 
-            if shouldSync then
-                tes3mp.CopyReceivedWorldstateToStore()
+            if not tableHelper.isEmpty(personalVariables) then
+                Players[pid]:SaveClientScriptGlobal(personalVariables)
+            end
+
+            if not tableHelper.isEmpty(sharedVariables) then
+                WorldInstance:SaveClientScriptGlobal(sharedVariables)
+
+                tes3mp.ClearClientGlobals()
+
+                for id, variable in pairs(sharedVariables) do
+                    if variable.variableType == enumerations.variableType.FLOAT then
+                        tes3mp.AddClientGlobalFloat(id, variable.floatValue)
+                    else
+                        tes3mp.AddClientGlobalInteger(id, variable.intValue, variable.variableType)
+                    end
+                end
+
                 -- The client already has this global value on their client, so we
                 -- only send it to other players
                 -- i.e. sendToOtherPlayers is true and skipAttachedPlayer is true
                 tes3mp.SendClientScriptGlobal(pid, true, true)
                 tes3mp.LogMessage(enumerations.log.INFO, "Synchronized ClientScriptGlobal from " ..
-                    logicHandler.GetChatName(pid) .. " about " .. tableHelper.concatenateTableIndexes(variables, ", "))
+                    logicHandler.GetChatName(pid) .. " about " ..
+                    tableHelper.concatenateTableIndexes(sharedVariables, ", "))
             end
         end
         

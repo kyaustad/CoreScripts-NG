@@ -371,6 +371,20 @@ logicHandler.IsPacketFromClientScript = function(packetOrigin)
     return false
 end
 
+local playerSessionCount = 0
+
+-- An identifier for the time between this player's login and logout, different after they log in again or
+-- after the server restarts
+logicHandler.GetPlayerSessionId = function(pid)
+
+    if Players[pid].sessionId == nil then
+        playerSessionCount = playerSessionCount + 1
+        Players[pid].sessionId = os.time() .. "-" .. playerSessionCount
+    end
+
+    return Players[pid].sessionId
+end
+
 logicHandler.SendClientScriptDisables = function(pid, forEveryone)
 
     tes3mp.ClearRecords()
@@ -407,6 +421,13 @@ logicHandler.SendClientScriptSettings = function(pid, forEveryone)
         end
     end
 
+    tes3mp.ClearIgnoredClientGlobalIds()
+
+    for _, globalId in pairs(clientVariableScopes.globals.ignored) do
+        tes3mp.AddIgnoredClientGlobalId(string.lower(globalId))
+    end
+
+    tes3mp.SetClientScriptDetection(config.detectClientScriptVariables ~= false)
     tes3mp.SendClientScriptSettings(pid, forEveryone)
 end
 
