@@ -806,7 +806,8 @@ function BaseCell:SaveContainers(pid)
             else
                 if action == enumerations.container.REMOVE then
                     tes3mp.LogAppend(enumerations.log.WARN, "- Attempt to remove count of " .. actionCount .. 
-                        " from non-existent item " .. itemRefId)
+                        " from non-existent item " .. itemRefId .. " by " .. logicHandler.GetChatName(pid) ..
+                        ": they may now have a copy of something another player took first")
                     tes3mp.SetContainerItemActionCountByIndex(objectIndex, itemIndex, 0)
                 else
                     tes3mp.LogAppend(enumerations.log.VERBOSE, "- Added new item " .. itemRefId .. " with count of " ..
