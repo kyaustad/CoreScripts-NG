@@ -940,6 +940,7 @@ logicHandler.LoadCell = function(cellDescription)
         -- If this cell has a data entry, load it
         if LoadedCells[cellDescription]:HasEntry() then
             LoadedCells[cellDescription]:LoadFromDrive()
+            LoadedCells[cellDescription]:UpdateObjectIdVersion()
         -- Otherwise, create a data file for it
         else
             LoadedCells[cellDescription]:CreateEntry()

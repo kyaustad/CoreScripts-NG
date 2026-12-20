@@ -7,6 +7,10 @@ packetBuilder = require("packetBuilder")
 
 local BaseCell = class("BaseCell")
 
+-- Since version 2 (TES3MP-NG 0.51.9), the objects of every plugin have numbers of their own; before that, objects
+-- from different plugins could share a uniqueIndex
+BaseCell.OBJECT_ID_VERSION = 2
+
 function BaseCell:__init(cellDescription)
 
     self.data =
@@ -17,7 +21,8 @@ function BaseCell:__init(cellDescription)
         },
         loadState = {
             hasFullActorList = false,
-            hasFullContainerData = false
+            hasFullContainerData = false,
+            objectIdVersion = BaseCell.OBJECT_ID_VERSION
         },
         lastVisit = {},
         objectData = {},
@@ -67,6 +72,22 @@ function BaseCell:ContainsPosition(posX, posY)
     end
 
     return true
+end
+
+-- Ask for the containers and actors of a cell again if it was saved when its plugins' objects still had other
+-- uniqueIndexes. What was saved about objects from the first plugin with any (Morrowind.esm) and about placed
+-- objects stays valid
+function BaseCell:UpdateObjectIdVersion()
+
+    if self.data.loadState == nil then self.data.loadState = {} end
+
+    if self.data.loadState.objectIdVersion ~= BaseCell.OBJECT_ID_VERSION then
+        tes3mp.LogMessage(enumerations.log.INFO, "Asking for the containers and actors of " .. self.description ..
+            " again, because it was saved with older object numbers")
+        self.data.loadState.hasFullContainerData = false
+        self.data.loadState.hasFullActorList = false
+        self.data.loadState.objectIdVersion = BaseCell.OBJECT_ID_VERSION
+    end
 end
 
 function BaseCell:HasEntry()
