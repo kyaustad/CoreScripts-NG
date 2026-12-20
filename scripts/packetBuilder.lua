@@ -22,8 +22,14 @@ packetBuilder.AddPlayerSpellsActive = function(pid, spellsActive, action)
                 for effectIndex, effectTable in pairs(spellInstanceValues.effects) do
 
                     if effectTable.timeLeft > 0 then
-                        tes3mp.AddSpellActiveEffect(pid, effectTable.id, effectTable.magnitude,
-                            effectTable.duration, effectTable.timeLeft, effectTable.arg)
+                        -- Effects added by mods have refIds instead of numbers
+                        if type(effectTable.id) == "string" then
+                            tes3mp.AddSpellActiveEffectByRefId(pid, effectTable.id, effectTable.magnitude,
+                                effectTable.duration, effectTable.timeLeft, effectTable.arg or "")
+                        else
+                            tes3mp.AddSpellActiveEffect(pid, effectTable.id, effectTable.magnitude,
+                                effectTable.duration, effectTable.timeLeft, effectTable.arg)
+                        end
                     end
                 end
             end
@@ -273,8 +279,14 @@ packetBuilder.AddActorSpellsActive = function(actorUniqueIndex, spellsActive, ac
                 for effectIndex, effectTable in pairs(spellInstanceValues.effects) do
 
                     if effectTable.timeLeft > 0 then
-                        tes3mp.AddActorSpellActiveEffect(effectTable.id, effectTable.magnitude,
-                            effectTable.duration, effectTable.timeLeft, effectTable.arg)
+                        -- Effects added by mods have refIds instead of numbers
+                        if type(effectTable.id) == "string" then
+                            tes3mp.AddActorSpellActiveEffectByRefId(effectTable.id, effectTable.magnitude,
+                                effectTable.duration, effectTable.timeLeft, effectTable.arg or "")
+                        else
+                            tes3mp.AddActorSpellActiveEffect(effectTable.id, effectTable.magnitude,
+                                effectTable.duration, effectTable.timeLeft, effectTable.arg)
+                        end
                     end
                 end
             end
@@ -289,7 +301,13 @@ end
 
 packetBuilder.AddEffectToRecord = function(effect)
 
-    tes3mp.SetRecordEffectId(effect.id)
+    -- Effects added by mods have refIds instead of numbers
+    if type(effect.id) == "string" then
+        tes3mp.SetRecordEffectRefId(effect.id)
+    else
+        tes3mp.SetRecordEffectId(effect.id)
+    end
+
     if effect.attribute ~= nil then tes3mp.SetRecordEffectAttribute(effect.attribute) end
     if effect.skill ~= nil then tes3mp.SetRecordEffectSkill(effect.skill) end
     if effect.rangeType ~= nil then tes3mp.SetRecordEffectRangeType(effect.rangeType) end

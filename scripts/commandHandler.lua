@@ -1116,16 +1116,17 @@ function commandHandler.StoreRecord(pid, cmd)
 
                     local inputEffectId = inputValues[1]
 
-                    if type(tonumber(inputEffectId)) == "number" then
+                    if inputEffectId ~= nil and inputEffectId ~= "" then
 
-                        local effect = { id = tonumber(inputEffectId), rangeType = tonumber(inputValues[2]),
+                        -- A number, or the refId of an effect added by a mod
+                        local effect = { id = tonumber(inputEffectId) or inputEffectId, rangeType = tonumber(inputValues[2]),
                             duration = tonumber(inputValues[3]), area = tonumber(inputValues[4]),
                             magnitudeMin = tonumber(inputValues[5]), magnitudeMax = tonumber(inputValues[6]),
                             attribute = tonumber(inputValues[7]), skill = tonumber(inputValues[8]) }
                         table.insert(storedTable.effects, effect)
                         Players[pid]:Message("Added effect " .. inputConcatenation .. "\n")
                     else
-                        Players[pid]:Message("Please use a numerical value for the effect ID.\n")
+                        Players[pid]:Message("Please use a number, or the refId of an effect added by a mod, for the effect ID.\n")
                     end
                 end
             elseif inputAdditionType == "part" and (inputType == "armor" or inputType == "clothing") then

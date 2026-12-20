@@ -1,5 +1,11 @@
 packetReader = {}
 
+-- The effects of the original game are known by their numbers, as always, and those added by mods by their refIds
+local function getEffectId(id, refId)
+    if id >= 0 and id < 32768 then return id end
+    return refId
+end
+
 packetReader.GetPlayerPacketTables = function(pid, packetType)
 
     local packetTable = {}
@@ -161,12 +167,17 @@ packetReader.GetPlayerPacketTables = function(pid, packetType)
 
             for effectIndex = 0, tes3mp.GetSpellsActiveEffectCount(pid, changesIndex) - 1 do
                 local effect = {
-                    id = tes3mp.GetSpellsActiveEffectId(pid, changesIndex, effectIndex),
+                    id = getEffectId(tes3mp.GetSpellsActiveEffectId(pid, changesIndex, effectIndex),
+                        tes3mp.GetSpellsActiveEffectRefId(pid, changesIndex, effectIndex)),
                     magnitude = tes3mp.GetSpellsActiveEffectMagnitude(pid, changesIndex, effectIndex),
                     duration = tes3mp.GetSpellsActiveEffectDuration(pid, changesIndex, effectIndex),
                     timeLeft = tes3mp.GetSpellsActiveEffectTimeLeft(pid, changesIndex, effectIndex),
                     arg = tes3mp.GetSpellsActiveEffectArg(pid, changesIndex, effectIndex)
                 }
+
+                if type(effect.id) == "string" then
+                    effect.arg = tes3mp.GetSpellsActiveEffectArgRefId(pid, changesIndex, effectIndex)
+                end
 
                 if effect.timeLeft > 0 then
                     table.insert(spellInstance.effects, effect)
@@ -301,12 +312,17 @@ packetReader.GetActorPacketTables = function(packetType)
 
                 for effectIndex = 0, tes3mp.GetActorSpellsActiveEffectCount(packetIndex, spellIndex) - 1 do
                     local effect = {
-                        id = tes3mp.GetActorSpellsActiveEffectId(packetIndex, spellIndex, effectIndex),
+                        id = getEffectId(tes3mp.GetActorSpellsActiveEffectId(packetIndex, spellIndex, effectIndex),
+                            tes3mp.GetActorSpellsActiveEffectRefId(packetIndex, spellIndex, effectIndex)),
                         magnitude = tes3mp.GetActorSpellsActiveEffectMagnitude(packetIndex, spellIndex, effectIndex),
                         duration = tes3mp.GetActorSpellsActiveEffectDuration(packetIndex, spellIndex, effectIndex),
                         timeLeft = tes3mp.GetActorSpellsActiveEffectTimeLeft(packetIndex, spellIndex, effectIndex),
                         arg = tes3mp.GetActorSpellsActiveEffectArg(packetIndex, spellIndex, effectIndex)
                     }
+
+                    if type(effect.id) == "string" then
+                        effect.arg = tes3mp.GetActorSpellsActiveEffectArgRefId(packetIndex, spellIndex, effectIndex)
+                    end
 
                     if effect.timeLeft > 0 then
                         table.insert(spellInstance.effects, effect)
@@ -681,7 +697,8 @@ packetReader.GetRecordPacketEffectArray = function(recordIndex)
     for effectIndex = 0, effectCount - 1 do
 
         local effect = {
-            id = tes3mp.GetRecordEffectId(recordIndex, effectIndex),
+            id = getEffectId(tes3mp.GetRecordEffectId(recordIndex, effectIndex),
+                tes3mp.GetRecordEffectRefId(recordIndex, effectIndex)),
             attribute = tes3mp.GetRecordEffectAttribute(recordIndex, effectIndex),
             skill = tes3mp.GetRecordEffectSkill(recordIndex, effectIndex),
             rangeType = tes3mp.GetRecordEffectRangeType(recordIndex, effectIndex),
