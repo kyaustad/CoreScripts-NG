@@ -538,6 +538,9 @@ end
 
 function BasePlayer:ProcessDeath()
 
+    -- A death that is already waiting for its resurrection isn't another one
+    if self.isAwaitingResurrection then return end
+
     -- Clear this player's active spell effects
     self.data.spellsActive = {}
 
@@ -562,6 +565,7 @@ function BasePlayer:ProcessDeath()
     tes3mp.SendMessage(self.pid, message, true)
 
     if config.playersRespawn then
+        self.isAwaitingResurrection = true
         self.resurrectTimerId = tes3mp.CreateTimerEx("OnDeathTimeExpiration",
             time.seconds(config.deathTime), "is", self.pid, self.accountName)
         tes3mp.StartTimer(self.resurrectTimerId)
@@ -571,6 +575,8 @@ function BasePlayer:ProcessDeath()
 end
 
 function BasePlayer:Resurrect()
+
+    self.isAwaitingResurrection = false
 
     local currentResurrectType = enumerations.resurrect.REGULAR
 

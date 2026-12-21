@@ -205,6 +205,10 @@ function BaseCell:AddVisitor(pid)
 
         self:LoadGeneratedRecords(pid)
 
+        if self:GetVisitorCount() == 1 then
+            self:ForgetOldChanges()
+        end
+
         local shouldSendInfo = false
         local lastVisitTimestamp = self.data.lastVisit[Players[pid].accountName]
 
@@ -223,6 +227,8 @@ function BaseCell:AddVisitor(pid)
             contentFixer.FixCell(pid, self.description)
 
             self:LoadInitialCellData(pid)
+        else
+            self:LoadChangedCellData(pid, lastVisitTimestamp)
         end
 
         self:LoadMomentaryCellData(pid)
@@ -340,6 +346,11 @@ end
 
 function BaseCell:MoveObjectData(uniqueIndex, newCell)
 
+    -- Spawned actors are sent to everyone elsewhere when they move, so they don't have to be spawned again
+    if not tableHelper.containsValue(self.data.packets.spawn, uniqueIndex) then
+        newCell:MarkChanged(uniqueIndex)
+    end
+
     -- Ensure we're not trying to move the object to the cell it's already in
     if self.description == newCell.description then return end
 
@@ -359,6 +370,48 @@ end
 
 function BaseCell:SaveLastVisit(playerName)
     self.data.lastVisit[playerName] = os.time()
+end
+
+-- TES3MP-NG: remember when objects change. Players who come back to a cell in the same session keep their own copy of
+-- it, so they have to be sent what others changed there in the meantime
+function BaseCell:MarkChanged(uniqueIndex)
+
+    if self.data.changeTimes == nil then self.data.changeTimes = {} end
+    self.data.changeTimes[uniqueIndex] = os.time()
+end
+
+function BaseCell:MarkObjectsChanged(objects)
+
+    for uniqueIndex, _ in pairs(objects) do
+        self:MarkChanged(uniqueIndex)
+    end
+end
+
+-- Placed and spawned objects leave no data behind when they are deleted
+function BaseCell:MarkRemoved(uniqueIndex, refId)
+
+    if self.data.removedObjects == nil then self.data.removedObjects = {} end
+    self.data.removedObjects[uniqueIndex] = { refId = refId, time = os.time() }
+end
+
+-- Players who have just logged in are sent the whole cell, so forget what happened before anyone here logged in
+function BaseCell:ForgetOldChanges()
+
+    local earliestLogin = os.time()
+
+    for _, player in pairs(Players) do
+        if player:IsLoggedIn() and player.data.timestamps.lastLogin < earliestLogin then
+            earliestLogin = player.data.timestamps.lastLogin
+        end
+    end
+
+    for uniqueIndex, time in pairs(self.data.changeTimes or {}) do
+        if time < earliestLogin then self.data.changeTimes[uniqueIndex] = nil end
+    end
+
+    for uniqueIndex, removal in pairs(self.data.removedObjects or {}) do
+        if removal.time < earliestLogin then self.data.removedObjects[uniqueIndex] = nil end
+    end
 end
 
 function BaseCell:SaveObjectsDeleted(objects)
@@ -396,6 +449,10 @@ function BaseCell:SaveObjectsDeleted(objects)
                 tableHelper.containsValue(self.data.packets.spawn, uniqueIndex)
 
             self:DeleteObjectData(uniqueIndex)
+
+            if wasPlacedHere then
+                self:MarkRemoved(uniqueIndex, refId)
+            end
 
             -- If this is an object from the game's data files, we should keep sending ObjectDelete
             -- packets for it to visitors
@@ -766,6 +823,7 @@ function BaseCell:SaveContainers(pid)
         self:InitializeObjectData(uniqueIndex, refId)
 
         tableHelper.insertValueIfMissing(self.data.packets.container, uniqueIndex)
+        self:MarkChanged(uniqueIndex)
 
         local inventory = self.data.objectData[uniqueIndex].inventory
 
@@ -887,6 +945,10 @@ end
 
 function BaseCell:SaveActorsByPacketType(packetType, actors)
 
+    if packetType ~= "ActorList" then
+        self:MarkObjectsChanged(actors)
+    end
+
     if packetType == "ActorList" then
         self:SaveActorList(actors)
     elseif packetType == "ActorEquipment" then
@@ -899,6 +961,8 @@ function BaseCell:SaveActorsByPacketType(packetType, actors)
 end
 
 function BaseCell:SaveObjectsByPacketType(packetType, objects)
+
+    self:MarkObjectsChanged(objects)
 
     if packetType == "ObjectPlace" then
         self:SaveObjectsPlaced(objects)
@@ -2267,6 +2331,64 @@ function BaseCell:LoadInitialCellData(pid)
     self:LoadActorEquipment(pid, objectData, packets.equipment)
     self:LoadActorSpellsActive(pid, objectData, packets.spellsActive)
     self:LoadActorAI(pid, objectData, packets.ai)
+end
+
+-- TES3MP-NG: send a player who was here before in this session what has changed since they left
+function BaseCell:LoadChangedCellData(pid, lastVisitTimestamp)
+
+    self:EnsurePacketTables()
+    self:EnsurePacketValidity()
+
+    local objectData = self.data.objectData
+    local changeTimes = self.data.changeTimes or {}
+    local packets = {}
+    local changeCount = 0
+
+    for packetType, uniqueIndexArray in pairs(self.data.packets) do
+        packets[packetType] = {}
+
+        for _, uniqueIndex in pairs(uniqueIndexArray) do
+            if changeTimes[uniqueIndex] ~= nil and changeTimes[uniqueIndex] >= lastVisitTimestamp then
+                table.insert(packets[packetType], uniqueIndex)
+                changeCount = changeCount + 1
+            end
+        end
+    end
+
+    local removedObjects = {}
+    local removedIndexes = {}
+
+    for uniqueIndex, removal in pairs(self.data.removedObjects or {}) do
+        if removal.time >= lastVisitTimestamp then
+            removedObjects[uniqueIndex] = removal
+            table.insert(removedIndexes, uniqueIndex)
+        end
+    end
+
+    if changeCount == 0 and #removedIndexes == 0 then return end
+
+    tes3mp.LogMessage(enumerations.log.INFO, "Loading what changed in cell " .. self.description .. " for " ..
+        logicHandler.GetChatName(pid))
+
+    self:LoadObjectsDeleted(pid, removedObjects, removedIndexes)
+    self:LoadObjectsDeleted(pid, objectData, packets.delete)
+    self:LoadObjectsPlaced(pid, objectData, packets.place)
+    self:LoadObjectsSpawned(pid, objectData, packets.spawn)
+    self:LoadObjectsLocked(pid, objectData, packets.lock)
+    self:LoadObjectTrapsTriggered(pid, objectData, packets.trap)
+    self:LoadObjectsScaled(pid, objectData, packets.scale)
+    self:LoadObjectsMoved(pid, objectData, packets.move)
+    self:LoadObjectsRotated(pid, objectData, packets.rotate)
+    self:LoadObjectsMiscellaneous(pid, objectData, packets.miscellaneous)
+    self:LoadObjectStates(pid, objectData, packets.state)
+    self:LoadDoorStates(pid, objectData, packets.doorState)
+    self:LoadClientScriptLocals(pid, objectData, packets.clientScriptLocal)
+
+    self:LoadContainers(pid, objectData, packets.container)
+
+    self:LoadActorDeath(pid, objectData, packets.death)
+    self:LoadActorEquipment(pid, objectData, packets.equipment)
+    self:LoadActorSpellsActive(pid, objectData, packets.spellsActive)
 end
 
 function BaseCell:LoadMomentaryCellData(pid)

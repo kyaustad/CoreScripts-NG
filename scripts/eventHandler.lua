@@ -2032,6 +2032,8 @@ end
 
 eventHandler.OnDeathTimeExpiration = function(pid, accountName)
     if Players[pid] ~= nil and Players[pid]:IsLoggedIn() and Players[pid].accountName == accountName then
+        -- Even if a validator keeps the player dead, their next death counts again
+        Players[pid].isAwaitingResurrection = false
         local eventStatus = customEventHooks.triggerValidators("OnDeathTimeExpiration", {pid})
         if eventStatus.validDefaultHandler then
             Players[pid]:Resurrect()
